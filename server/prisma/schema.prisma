@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./library.db"
+}
+
+model User {
+  id              Int             @id @default(autoincrement())
+  name            String
+  email           String          @unique
+  register_number String?         @unique
+  year            String?
+  department      String?
+  password_hash   String
+  role            String          @default("STUDENT") // STUDENT or ADMIN
+  active          Boolean         @default(true)
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
+  
+  requests        BookRequest[]
+  borrowings      Borrowing[]
+  notifications   Notification[]
+}
+
+model Book {
+  id                 Int             @id @default(autoincrement())
+  title              String
+  author             String
+  category           String
+  isbn               String          @unique
+  quantity           Int             @default(1)
+  available_quantity Int             @default(1)
+  status             String          @default("AVAILABLE") // AVAILABLE or LENT
+  active             Boolean         @default(true)
+  created_at         DateTime        @default(now())
+  updated_at         DateTime        @updatedAt
+
+  requests           BookRequest[]
+  borrowings         Borrowing[]
+  notifications      Notification[]
+}
+
+model BookRequest {
+  id               Int      @id @default(autoincrement())
+  student_id       Int
+  book_id          Int
+  request_date     DateTime @default(now())
+  queue_position   Int?
+  status           String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  rejection_reason String?
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  user             User     @relation(fields: [student_id], references: [id])
+  book             Book     @relation(fields: [book_id], references: [id])
+}
+
+model Borrowing {
+  id             Int      @id @default(autoincrement())
+  student_id     Int
+  book_id        Int
+  borrowed_date  DateTime @default(now())
+  due_date       DateTime
+  returned_date  DateTime?
+  status         String   @default("LENT") // LENT, RETURNED, OVERDUE
+  fine           Int      @default(0)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  user           User     @relation(fields: [student_id], references: [id])
+  book           Book     @relation(fields: [book_id], references: [id])
+}
+
+model Notification {
+  id         Int      @id @default(autoincrement())
+  student_id Int
+  book_id    Int?
+  message    String
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  user       User     @relation(fields: [student_id], references: [id])
+  book       Book?    @relation(fields: [book_id], references: [id])
+}
+
+model LibrarySettings {
+  id                    Int      @id @default(autoincrement())
+  max_books_per_student Int      @default(3)
+  borrowing_days        Int      @default(14)
+  fine_per_day          Int      @default(5)
+  updated_at            DateTime @updatedAt
+}
