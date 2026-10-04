@@ -15,9 +15,14 @@ app.use('/api/requests', require('./routes/requests'));
 app.use('/api/borrowings', require('./routes/borrowings'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/settings', require('./routes/settings'));
-// Initialize Cron Jobs
-require('./middleware/cronService');
+// Initialize Vercel Cron API Route
+app.use('/api/cron', require('./routes/cron'));
 app.use('/api/reports', require('./routes/reports'));
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server started on port ${PORT}`));
+// Allow exporting the app for Vercel Serverless Functions
+if (require.main === module) {
+    const PORT = process.env.PORT || 5000;
+    app.listen(PORT, () => console.log(`Server started on port ${PORT}`));
+}
+
+module.exports = app;
