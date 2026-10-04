@@ -19,15 +19,8 @@ async function clearData() {
         await prisma.book.deleteMany({});
         console.log('Cleared books');
 
-        // Delete all users EXCEPT the librarian admin
-        await prisma.user.deleteMany({
-            where: {
-                email: {
-                    not: 'srmecelibrarian@gmail.com'
-                }
-            }
-        });
-        console.log('Cleared students/dummy users');
+        // Kept all users as requested.
+        console.log('User accounts remain intact.');
 
         console.log('Dummy data cleared successfully! Library settings and Admin account remain intact.');
     } catch (error) {

@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = "file:./library.db"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -49,8 +49,9 @@ model BookRequest {
   book_id          Int
   request_date     DateTime @default(now())
   queue_position   Int?
-  status           String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  status           String    @default("PENDING") // PENDING, APPROVED, REJECTED, ISSUED, UNCLAIMED
   rejection_reason String?
+  pickup_deadline  DateTime?
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 

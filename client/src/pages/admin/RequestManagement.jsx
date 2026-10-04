@@ -62,6 +62,30 @@ const RequestManagement = () => {
         }
     };
 
+    const handleIssue = async (reqId) => {
+        try {
+            await api.put(`/requests/${reqId}/issue`);
+            fetchQueue(selectedBook.id);
+            fetchSummary();
+            alert('Book issued successfully.');
+        } catch (err) {
+            alert(err.response?.data?.error || 'Failed to issue book');
+        }
+    };
+
+    const handleUnclaim = async (reqId) => {
+        if (window.confirm("Mark this request as Unclaimed? The book will be returned to stock.")) {
+            try {
+                await api.put(`/requests/${reqId}/unclaim`);
+                fetchQueue(selectedBook.id);
+                fetchSummary();
+                alert('Request marked as unclaimed.');
+            } catch (err) {
+                alert(err.response?.data?.error || 'Failed to unclaim');
+            }
+        }
+    };
+
     if (loading) return <div>Loading...</div>;
 
     return (
@@ -162,18 +186,45 @@ const RequestManagement = () => {
                                         </div>
                                     </div>
 
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '120px' }}>
-                                        <button
-                                            className="btn btn-success"
-                                            onClick={() => handleApprove(req.id)}
-                                            disabled={selectedBook.available_quantity === 0 || req.user.current_books_count >= 3}
-                                        >
-                                            <Check size={16} /> Approve
-                                        </button>
-                                        <button className="btn btn-danger" onClick={() => handleReject(req.id)}>
-                                            <X size={16} /> Reject
-                                        </button>
-                                    </div>
+                                    {req.status === 'PENDING' ? (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '120px' }}>
+                                            <button
+                                                className="btn btn-success"
+                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}
+                                                onClick={() => handleApprove(req.id)}
+                                                disabled={selectedBook.available_quantity === 0 || req.user.current_books_count >= 3}
+                                            >
+                                                <Check size={16} /> Approve
+                                            </button>
+                                            <button className="btn btn-danger" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }} onClick={() => handleReject(req.id)}>
+                                                <X size={16} /> Reject
+                                            </button>
+                                        </div>
+                                    ) : req.status === 'APPROVED' ? (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '150px' }}>
+                                            <div style={{ backgroundColor: 'rgba(255, 193, 7, 0.15)', color: '#d39e00', padding: '6px', borderRadius: '4px', textAlign: 'center', fontSize: '0.85rem', fontWeight: 'bold' }}>
+                                                Ready for Pickup<br />
+                                                <span style={{ fontSize: '0.75rem', fontWeight: 'normal' }}>
+                                                    By: {new Date(req.pickup_deadline).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+                                                </span>
+                                            </div>
+                                            <button
+                                                className="btn btn-primary"
+                                                style={{ backgroundColor: 'var(--primary-color)', color: 'white', border: 'none', padding: '8px', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}
+                                                onClick={() => handleIssue(req.id)}
+                                            >
+                                                <Check size={16} /> Issue Book
+                                            </button>
+                                            <button
+                                                className="btn btn-danger"
+                                                style={{ backgroundColor: 'transparent', color: 'var(--danger)', border: '1px solid var(--danger)', padding: '6px', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}
+                                                onClick={() => handleUnclaim(req.id)}
+                                            >
+                                                <X size={14} /> Unclaim
+                                            </button>
+                                        </div>
+                                    ) : null}
+
                                 </div>
                             ))}
                             {queue.length === 0 && <p>No queue data.</p>}

@@ -15,6 +15,8 @@ app.use('/api/requests', require('./routes/requests'));
 app.use('/api/borrowings', require('./routes/borrowings'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/settings', require('./routes/settings'));
+// Initialize Cron Jobs
+require('./middleware/cronService');
 app.use('/api/reports', require('./routes/reports'));
 
 const PORT = process.env.PORT || 5000;

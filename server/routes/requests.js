@@ -83,16 +83,16 @@ router.post('/', authenticate, async (req, res) => {
 // Admin: Get all requests grouped by book
 router.get('/books', authenticate, authorizeAdmin, async (req, res) => {
     try {
-        // Return books that have pending requests
+        // Return books that have pending or approved requests
         const booksWithRequests = await prisma.book.findMany({
             where: {
                 requests: {
-                    some: { status: 'PENDING' }
+                    some: { status: { in: ['PENDING', 'APPROVED'] } }
                 }
             },
             include: {
                 _count: {
-                    select: { requests: { where: { status: 'PENDING' } } }
+                    select: { requests: { where: { status: { in: ['PENDING', 'APPROVED'] } } } }
                 }
             }
         });
@@ -106,7 +106,7 @@ router.get('/books', authenticate, authorizeAdmin, async (req, res) => {
 router.get('/book/:bookId', authenticate, authorizeAdmin, async (req, res) => {
     try {
         const requests = await prisma.bookRequest.findMany({
-            where: { book_id: Number(req.params.bookId), status: 'PENDING' },
+            where: { book_id: Number(req.params.bookId), status: { in: ['PENDING', 'APPROVED'] } },
             include: { user: true, book: true },
             orderBy: { request_date: 'asc' } // Chronological
         });
@@ -148,23 +148,15 @@ router.put('/:id/approve', authenticate, authorizeAdmin, async (req, res) => {
             });
             if (alreadyBorrowed) throw new Error('Student already has this book');
 
-            // Update request to APPROVED
+            const pickupDeadline = new Date();
+            pickupDeadline.setHours(pickupDeadline.getHours() + 48); // 48-hour pickup deadline
+
+            // Update request to APPROVED and set deadline
             await tx.bookRequest.update({
                 where: { id: requestId },
-                data: { status: 'APPROVED' }
-            });
-
-            // Calculate due date
-            const dueDate = new Date();
-            dueDate.setDate(dueDate.getDate() + settings.borrowing_days);
-
-            // Create Borrowing record
-            await tx.borrowing.create({
                 data: {
-                    student_id: request.student_id,
-                    book_id: request.book_id,
-                    due_date: dueDate,
-                    status: 'LENT'
+                    status: 'APPROVED',
+                    pickup_deadline: pickupDeadline
                 }
             });
 
@@ -219,6 +211,82 @@ router.put('/:id/approve', authenticate, authorizeAdmin, async (req, res) => {
         res.status(400).json({ error: error.message });
     }
 });
+
+// Admin: Issue Approved Request (Student collects book)
+router.put('/:id/issue', authenticate, authorizeAdmin, async (req, res) => {
+    try {
+        const requestId = Number(req.params.id);
+
+        await prisma.$transaction(async (tx) => {
+            const request = await tx.bookRequest.findUnique({ where: { id: requestId } });
+            if (!request || request.status !== 'APPROVED') throw new Error('Invalid request or not approved');
+
+            const settings = await tx.librarySettings.findUnique({ where: { id: 1 } });
+            const dueDate = new Date();
+            dueDate.setDate(dueDate.getDate() + settings.borrowing_days);
+
+            // Update request to ISSUED
+            await tx.bookRequest.update({
+                where: { id: requestId },
+                data: { status: 'ISSUED' }
+            });
+
+            // Create Borrowing record
+            await tx.borrowing.create({
+                data: {
+                    student_id: request.student_id,
+                    book_id: request.book_id,
+                    due_date: dueDate,
+                    status: 'LENT'
+                }
+            });
+        });
+
+        res.json({ message: 'Book issued successfully.' });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+});
+
+// Admin: Unclaim Approved Request (Student failed to collect)
+router.put('/:id/unclaim', authenticate, authorizeAdmin, async (req, res) => {
+    try {
+        const requestId = Number(req.params.id);
+
+        await prisma.$transaction(async (tx) => {
+            const request = await tx.bookRequest.findUnique({ where: { id: requestId }, include: { book: true } });
+            if (!request || request.status !== 'APPROVED') throw new Error('Invalid request or not approved');
+
+            // Revert book stock
+            await tx.book.update({
+                where: { id: request.book_id },
+                data: {
+                    available_quantity: { increment: 1 },
+                    status: 'AVAILABLE' // Even if it was LENT because it hit 0, we now have 1 back
+                }
+            });
+
+            // Set request to UNCLAIMED
+            await tx.bookRequest.update({
+                where: { id: requestId },
+                data: { status: 'UNCLAIMED' }
+            });
+
+            // Notify user
+            await tx.notification.create({
+                data: {
+                    student_id: request.student_id,
+                    message: `Your requested book "${request.book.title}" was not collected in time and has been returned to stock.`
+                }
+            });
+        });
+
+        res.json({ message: 'Request marked as unclaimed.' });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+});
+
 
 // Admin: Reject Request
 router.put('/:id/reject', authenticate, authorizeAdmin, async (req, res) => {
